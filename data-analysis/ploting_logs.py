@@ -1,6 +1,7 @@
 """Comparación de métricas de VFH y ND con láser y sonar.
 
 Uso: python ploting_logs.py [--algorithms vfh nd] [--maps mapa2 mapa4] [--output carpeta]
+Comparativa desde JSON: python ploting_logs.py --compare-report [ruta/report.json]
 Las rutas predeterminadas son desde la ubicación de este archivo.
 """
 
@@ -31,6 +32,20 @@ ALGORITHMS = ("vfh", "nd")
 SENSORS = ("laser", "sonar")
 SENSOR_LABELS = ("Láser", "Sonar")
 COLORS = ("tab:blue", "tab:orange")
+
+
+METRIC_CRITERIA = {
+    "final_goal_distance": ("min", "Cero es ideal; un valor mayor indica que se termina más lejos del objetivo."),
+    "time": ("min", "Menor es más rápido si se alcanza el mismo objetivo. Terminar lejos también puede reducir el tiempo. Se mide entre la primera y la última lectura con movimiento."),
+    "path_length": ("min", "Menor es más eficiente si se alcanza el mismo objetivo. Un recorrido incompleto también puede ser corto."),
+    "stops": ("min", "Cero indica ausencia de paradas intermedias detectadas; más paradas interrumpen la marcha. Una parada necesaria por seguridad no es un fallo y la parada final queda fuera del tramo analizado."),
+    "stall_collisions": ("min", "Cero es preferible; un valor mayor indica más episodios con STALL activo. Este indicador no demuestra por sí solo todos los contactos físicos."),
+    "smoothness_mean": ("max", "Más cerca de uno indica cambios de dirección menores en promedio; cero corresponde a una media vuelta entre segmentos. Una suavidad alta no garantiza avance ni llegada."),
+    "smoothness_worst": ("max", "Más cerca de uno indica un cambio de dirección más suave incluso en el peor punto del ensayo. La tabla promedia los mínimos de cada ensayo; no muestra el mínimo absoluto de todos los logs."),
+    "sharp_turns": ("min", "Menos episodios de giro brusco suelen indicar menos maniobras, siempre que se navegue de forma eficaz y segura. Algunos giros son necesarios para evitar obstáculos."),
+    "sharp_turns_time": ("min", "Menos tiempo en giros bruscos suele reducir el coste de las maniobras, si se logra el objetivo con seguridad."),
+    "spot_turns": ("min", "Menos giros sobre el sitio suelen indicar menos maniobras sin avance; estos giros pueden ser necesarios para orientarse o evitar obstáculos."),
+    "spot_turns_time": ("min", "Menos tiempo girando sobre el sitio suele favorecer el avance, si se logra el objetivo con seguridad.")}
 
 
 class HelpParser(argparse.ArgumentParser):
@@ -160,6 +175,157 @@ def save_plots(results, map_name, folder, algorithm="vfh"):
     return count
 
 
+def comparison_stats(results, algorithm, maps, threshold):
+    # Resumir las distancias disponibles, agrupando láser y sonar
+    distances = [row["final_goal_distance"] for row in results
+                 if row["algorithm"] == algorithm and row["map"] in maps
+                 and row["sensor"] in SENSORS
+                 and row["final_goal_distance"] is not None
+                 and np.isfinite(row["final_goal_distance"])]
+    near = sum(distance <= threshold for distance in distances)
+    return {"count": len(distances), "near": near,
+            "rate": near / len(distances) if distances else None,
+            "distance": float(np.mean(distances)) if distances else None}
+
+
+def comparison_winner(stats):
+    # Comparar proporciones de llegada, sin favorecer al grupo con más ensayos
+    vfh, nd = stats["vfh"], stats["nd"]
+    if not vfh["count"] or not nd["count"]:
+        return "No evaluable"
+    if not vfh["near"] and not nd["near"]:
+        return "Ninguno cumple el objetivo"
+    difference = vfh["near"] * nd["count"] - nd["near"] * vfh["count"]
+    return "VFH" if difference > 0 else "ND" if difference < 0 else "Empate en llegadas"
+
+
+def comparison_arrivals(stats):
+    # Mostrar el numerador, el denominador y el porcentaje en una celda
+    if not stats["count"]:
+        return "Sin métricas"
+    return f'{stats["near"]}/{stats["count"]} ({100 * stats["rate"]:.1f} %)'.replace(".", ",")
+
+
+def metric_comparison_stats(results, algorithm, maps, metric):
+    # Resumir una métrica ya calculada, sin convertir valores ausentes en ceros
+    values = [row[metric] for row in results
+              if row["algorithm"] == algorithm and row["map"] in maps
+              and row["sensor"] in SENSORS and row.get(metric) is not None
+              and np.isfinite(row[metric])]
+    return {"count": len(values),
+            "mean": float(np.mean(values)) if values else None,
+            "std": float(np.std(values)) if values else None}
+
+
+def metric_comparison_value(stats, precision):
+    # Mostrar la media, la desviación estándar y el tamaño de la muestra
+    if not stats["count"]:
+        return "Sin datos (n=0)"
+    return (f'{stats["mean"]:.{precision}f} ± {stats["std"]:.{precision}f} '
+            f'(n={stats["count"]})').replace(".", ",")
+
+
+def metric_comparison_winner(stats, preference, precision):
+    # Comparar solo las medias; no establecer un ganador global de navegación
+    if any(not stats[algorithm]["count"] for algorithm in ALGORITHMS):
+        return "No evaluable"
+    if preference not in ("min", "max"):
+        return "Sin criterio definido"
+    if round(stats["vfh"]["mean"], precision) == round(stats["nd"]["mean"], precision):
+        return "Empate a la precisión mostrada"
+    best = min if preference == "min" else max
+    return best(ALGORITHMS, key=lambda algorithm: stats[algorithm]["mean"]).upper()
+
+
+def metric_comparisons_markdown(results, maps):
+    # Crear una guía y una tabla por cada clave de METRICS
+    lines = ["", "## Interpretación de las métricas", "",
+             "Las tablas siguientes utilizan todos los ensayos con valores válidos, incluidos los que terminan lejos del objetivo.",
+             "Se muestra media ± desviación estándar poblacional (DE), con el número de valores válidos n.",
+             "Una DE menor indica más regularidad entre ensayos; no implica por sí sola un mejor resultado.",
+             "La última columna compara únicamente las medias observadas: no decide cuál es el mejor algoritmo de navegación.",
+             "Los recuentos son episodios según los umbrales de metrics.py; los giros no son vueltas completas.", "",
+             "| Métrica | Valor preferible | Interpretación |",
+             "|---|---|---|"]
+    for metric, label in METRICS.items():
+        preference, explanation = METRIC_CRITERIA.get(metric, (None, "No se ha definido cómo valorar esta métrica."))
+        direction = {"min": "Menor", "max": "Mayor"}.get(preference, "Sin criterio definido")
+        lines.append(f"| {label} (`{metric}`) | {direction} | {explanation} |")
+
+    lines.extend(["", "## Tablas por métrica", "",
+                  "La fila global incluye solo los mapas con valores disponibles de ambos algoritmos para esa métrica.",
+                  "Las medias globales mezclan escenarios: deben interpretarse junto a las filas por mapa y a la proporción de llegadas."])
+    for metric, label in METRICS.items():
+        preference = METRIC_CRITERIA.get(metric, (None, ""))[0]
+        heading = {"min": "Menor media observada", "max": "Mayor media observada"}.get(preference, "Comparación de medias")
+        precision = 4 if metric.startswith("smoothness_") or metric in ("stops", "stall_collisions") else 3
+        stats = {name: {algorithm: metric_comparison_stats(results, algorithm, [name], metric)
+                        for algorithm in ALGORITHMS} for name in maps}
+        lines.extend(["", f"### {label} (`{metric}`)", "",
+                      f"| Mapa | VFH: media ± DE (n) | ND: media ± DE (n) | {heading} |",
+                      "|---|---:|---:|---|"])
+        for name in maps:
+            map_label = name.replace("|", "\\|").replace("\n", " ")
+            lines.append(f"| {map_label} | {metric_comparison_value(stats[name]['vfh'], precision)} | "
+                         f"{metric_comparison_value(stats[name]['nd'], precision)} | "
+                         f"{metric_comparison_winner(stats[name], preference, precision)} |")
+        common = [name for name in maps if all(stats[name][algorithm]["count"] for algorithm in ALGORITHMS)]
+        overall = {algorithm: metric_comparison_stats(results, algorithm, common, metric)
+                   for algorithm in ALGORITHMS}
+        scope = "1 mapa común" if len(common) == 1 else f"{len(common)} mapas comunes"
+        lines.append(f"| Global ({scope}) | {metric_comparison_value(overall['vfh'], precision)} | "
+                     f"{metric_comparison_value(overall['nd'], precision)} | "
+                     f"{metric_comparison_winner(overall, preference, precision)} |")
+    return lines
+
+
+def comparison_markdown(path, threshold=0.5):
+    """Leer report.json y comparar llegadas y todas las métricas en Markdown."""
+    if not np.isfinite(threshold) or threshold < 0:
+        raise ValueError("El umbral debe ser un número finito mayor o igual que cero")
+    with open(path, encoding="utf-8-sig") as file:
+        report = json.load(file)
+    if not isinstance(report, dict) or not isinstance(report.get("algorithms"), dict) or not isinstance(report.get("results"), list):
+        raise ValueError("El informe debe contener algorithms y results con el formato de report.json")
+
+    results = report["results"]
+    maps = sorted({name for algorithm in ALGORITHMS
+                   for name in report["algorithms"].get(algorithm, {})})
+    stats = {name: {algorithm: comparison_stats(results, algorithm, [name], threshold)
+                    for algorithm in ALGORITHMS} for name in maps}
+    limit = f"{threshold:g}".replace(".", ",")
+    lines = ["# Comparativa de VFH y ND", "",
+             f"Criterio: terminar a una distancia final ≤ {limit} m del objetivo.",
+             "Se agrupan láser y sonar. Los porcentajes usan los ensayos con distancia final válida.",
+             "Sin métricas no equivale a cero llegadas en ensayos evaluables.", "",
+             "| Mapa | VFH: cercanos / analizados | ND: cercanos / analizados | Mejor resultado |",
+             "|---|---:|---:|---|"]
+    for name in maps:
+        label = name.replace("|", "\\|").replace("\n", " ")
+        lines.append(f"| {label} | {comparison_arrivals(stats[name]['vfh'])} | "
+                     f"{comparison_arrivals(stats[name]['nd'])} | {comparison_winner(stats[name])} |")
+
+    # Usar los mismos mapas para ambos algoritmos en el resumen global
+    common = [name for name in maps if all(stats[name][algorithm]["count"] for algorithm in ALGORITHMS)]
+    lines.extend(["", "## Comparación general", ""])
+    if not common:
+        lines.append("No hay mapas con métricas de ambos algoritmos para una comparación general.")
+    else:
+        lines.extend([f"Mapas incluidos: {', '.join(common)}.",
+                      "Los mapas sin métricas de alguno de los algoritmos quedan fuera de este resumen.", "",
+                      "| Algoritmo | Ensayos analizados | Cercanos al objetivo | Distancia final media (m) |",
+                      "|---|---:|---:|---:|"])
+        overall = {algorithm: comparison_stats(results, algorithm, common, threshold)
+                   for algorithm in ALGORITHMS}
+        for algorithm, values in overall.items():
+            distance = f'{values["distance"]:.2f}'.replace(".", ",")
+            lines.append(f"| {algorithm.upper()} | {values['count']} | "
+                         f"{comparison_arrivals(values)} | {distance} |")
+        lines.extend(["", f"Mejor resultado global según la proporción de llegadas: **{comparison_winner(overall)}**."])
+    lines.extend(metric_comparisons_markdown(results, maps))
+    return "\n".join(lines) + "\n"
+
+
 def main():
     # Resolver las rutas desde el script, independientemente de dónde se ejecute
     here = Path(__file__).resolve().parent
@@ -172,8 +338,11 @@ def main():
   python ploting_logs.py --algorithms nd
   python ploting_logs.py --algorithms vfh nd --maps mapa2 mapa4
   python ploting_logs.py --output \"mis graficas\"
+  python ploting_logs.py --compare-report
+  python ploting_logs.py --compare-report plots/report.json --threshold 0.5
 
 Todas las opciones son opcionales. Sin opciones se procesan ambos algoritmos y todos los mapas.
+Con --compare-report solo se lee el JSON y se guarda comparison.md; no se procesan logs.
 Usa --help o -h para consultar esta ayuda.
 """)
     parser.add_argument("--logs", type=Path, default=root / "logs",
@@ -184,9 +353,27 @@ Usa --help o -h para consultar esta ayuda.
                         default=root / "playerstage-docker/client/destination.csv",
                         help="Fichero con los objetivos de los mapas")
     parser.add_argument("--output", type=Path, default=here / "plots",
-                        help="Carpeta de salida de las gráficas y report.json")
+                        help="Carpeta de salida de las gráficas, report.json y comparison.md")
     parser.add_argument("--maps", nargs="+", help="Mapas a representar; por defecto, todos")
+    parser.add_argument("--compare-report", type=Path, nargs="?", const=here / "plots/report.json",
+                        help="Generar tablas Markdown de llegadas y METRICS desde un JSON; por defecto, plots/report.json")
+    parser.add_argument("--threshold", type=float, default=0.5,
+                        help="Distancia de llegada en metros para --compare-report; por defecto, 0.5")
     args = parser.parse_args()
+
+    # Este modo utiliza únicamente los datos ya calculados en el informe
+    if args.compare_report is not None:
+        try:
+            markdown = comparison_markdown(args.compare_report, args.threshold)
+            args.output.mkdir(parents=True, exist_ok=True)
+            destination = args.output / "comparison.md"
+            destination.write_text(markdown, encoding="utf-8")
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            parser.error(f"No se pudo generar la comparativa: {error}")
+        print(f"Comparativa guardada: {destination.resolve()}")
+        return
+    if args.threshold != 0.5:
+        parser.error("--threshold se utiliza junto con --compare-report")
 
     # Usar un backend sin ventanas para generar todas las imágenes por lotes
     plt.switch_backend("Agg")
