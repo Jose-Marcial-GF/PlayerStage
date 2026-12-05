@@ -20,7 +20,7 @@ destination="[12, 1, 3]"
 
 # Configuración base de los algoritmos
 VFH_BASE="name \"vfh\" requires [\"position2d:0\" \"$sensor:0\"] provides [\"position2d:1\" ]"
-ND_BASE="name \"nd\" requires [ \"position2d:0\" \"$sensor:0\"] provides [ \"position2d:1\" ]"
+ND_BASE="name \"nd\" requires [\"output:::position2d:0\" \"input:::position2d:0\" \"$sensor:0\"] provides [\"position2d:1\"]"
 
 # Guardar en la variable headers los nombres de los parámetros a probar (cabecera del CSV)
 IFS=',' read -r -a headers < <(head -n 1 "$csv_file" | tr -d '\r')
