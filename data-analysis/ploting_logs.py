@@ -6,6 +6,7 @@ Las rutas predeterminadas son desde la ubicación de este archivo.
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -30,6 +31,14 @@ ALGORITHMS = ("vfh", "nd")
 SENSORS = ("laser", "sonar")
 SENSOR_LABELS = ("Láser", "Sonar")
 COLORS = ("tab:blue", "tab:orange")
+
+
+class HelpParser(argparse.ArgumentParser):
+    # Mostrar la ayuda completa cuando el comando contiene un error
+    def error(self, message):
+        print(f"Error: {message}\n", file=sys.stderr)
+        self.print_help(file=sys.stderr)
+        self.exit(2)
 
 
 def load_goals(path):
@@ -155,7 +164,18 @@ def main():
     # Resolver las rutas desde el script, independientemente de dónde se ejecute
     here = Path(__file__).resolve().parent
     root = here.parent
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = HelpParser(
+        prog=f"python {Path(__file__).name}", description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False,
+        epilog="""Ejemplos:
+  python ploting_logs.py
+  python ploting_logs.py --algorithms nd
+  python ploting_logs.py --algorithms vfh nd --maps mapa2 mapa4
+  python ploting_logs.py --output \"mis graficas\"
+
+Todas las opciones son opcionales. Sin opciones se procesan ambos algoritmos y todos los mapas.
+Usa --help o -h para consultar esta ayuda.
+""")
     parser.add_argument("--logs", type=Path, default=root / "logs",
                         help="Carpeta que contiene vfh_laser, vfh_sonar, nd_laser y nd_sonar")
     parser.add_argument("--algorithms", nargs="+", choices=ALGORITHMS, default=ALGORITHMS,
@@ -170,7 +190,10 @@ def main():
 
     # Usar un backend sin ventanas para generar todas las imágenes por lotes
     plt.switch_backend("Agg")
-    goals = load_goals(args.goals)
+    try:
+        goals = load_goals(args.goals)
+    except (OSError, ValueError) as error:
+        parser.error(f"No se pudo leer el fichero de objetivos '{args.goals}': {error}")
     algorithms = list(dict.fromkeys(args.algorithms))
     paths = [path for algorithm in algorithms for sensor in SENSORS
              for path in find_logs(args.logs / f"{algorithm}_{sensor}")]
@@ -187,7 +210,10 @@ def main():
         parser.error(f"Mapas sin objetivo: {', '.join(sorted(set(maps) - goals.keys()))}")
 
     # Procesar por algoritmo y mapa para no mezclar los resultados
-    args.output.mkdir(parents=True, exist_ok=True)
+    try:
+        args.output.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        parser.error(f"No se pudo crear la carpeta de salida '{args.output}': {error}")
     results, skipped, summary = [], [], {}
     count = 0
     for algorithm in algorithms:
