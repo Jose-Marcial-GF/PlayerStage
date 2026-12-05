@@ -8,6 +8,10 @@ logs/
 replica*
 *.md
 playerstage-docker/client/client
+
+# Plots
+plots
+
 # Build output
 dist/
 build/
