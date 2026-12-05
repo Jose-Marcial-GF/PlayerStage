@@ -11,7 +11,7 @@ playerstage-docker/client/client
 
 # Plots
 plots
-
+outputs
 # Build output
 dist/
 build/
