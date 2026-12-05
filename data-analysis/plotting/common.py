@@ -1,12 +1,44 @@
-import sys
+import sys, json
 from pathlib import Path
 import numpy as np
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 from log_parser import parse_log, T
 from metrics import trim_run
 
-SENSORS = ("laser", "sonar")            # Sensores a utilizar en orden de preferencia
+# Sensores y algoritmos declarados
+SENSORS = {"laser": "Láser", "sonar": "Sonar"}
+ALGORITHMS = ("vfh", "nd")
 MAX_LOGS = 2
+
+COLORS = ("#2a78d6", "#eb6834")         # VFH azul, ND naranja
+NEAR_GOAL = 0.5                             # Distancia máxima al objetivo para considerar que ha llegado
+
+METRICS = {"final_goal_distance": "Distancia final al objetivo (m)",
+           "time": "Tiempo (s)",
+           "path_length": "Longitud (m)",
+           "stops": "Paradas (nº)",
+           "stall_collisions": "Eventos STALL (nº)",
+           "smoothness_mean": "Suavidad media (0–1)",
+           "smoothness_worst": "Peor suavidad (0–1)",
+           "sharp_turns": "Giros bruscos (nº)",
+           "sharp_turns_time": "Tiempo en giros bruscos (s)",
+           "spot_turns": "Giros sobre el sitio (nº)",
+           "spot_turns_time": "Tiempo en giros sobre el sitio (s)"}
+
+
+def load_goals(path):
+    # Carga el CSV con los objetivos de cada mapa
+    with open(path, encoding="utf-8-sig") as file:
+        lines = [line.split(",", 1) for line in file if line.strip()]
+    return {Path(name).stem: tuple(json.loads(goal)[:2]) for name, goal in lines}
+
+
+def find_logs(folder):
+    # Encuentra los logs de forma recursiva sobre la carpeta indicada
+    for path in sorted(folder.glob("*/*.log")):
+        map_name, algorithm, sensor = path.stem.split("_")[:3]
+        yield path, {"mapa": map_name, "algoritmo": algorithm, "sensor": sensor}
 
 
 def load_logs(paths, loader, usage):
