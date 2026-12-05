@@ -26,7 +26,7 @@ destination="[12, 1, 3]"
 # Configuración base de los algoritmos
 # $sensor:$noise → laser:0 / sonar:0 sin ruido, laser:1 / sonar:1 con ruido (lo da el driver <sensor>_noise)
 VFH_BASE="name \"vfh\" requires [\"position2d:0\" \"$sensor:$noise\"] provides [\"position2d:1\" ]"
-ND_BASE="name \"nd\" requires [\"output:::position2d:0\" \"input:::position2d:0\" \"$sensor:$noise\"] provides [\"position2d:1\"]"
+ND_BASE="name \"nd\" requires [\"output:::position2d:0\" \"input:::position2d:0\" \"$sensor:$noise\"] provides [\"position2d:1\"] translate_stuck_time 10.0 translate_stuck_dist 0.10 translate_stuck_angle 10.0 rotate_stuck_time 10.0"
 
 # Driver de ruido del sensor (client/<sensor>_noise.cc): lee <sensor>:0 y ofrece <sensor>:1
 NOISE_DRIVER="driver( name \"${sensor}_noise\" plugin \"/practica/client/lib${sensor}_noise\" requires [\"$sensor:0\"] provides [\"$sensor:1\"] )"

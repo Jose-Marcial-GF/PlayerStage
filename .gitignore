@@ -1,5 +1,6 @@
 # Dependency directories
 node_modules/
+*.so
 .player
 # Logs
 *.log
