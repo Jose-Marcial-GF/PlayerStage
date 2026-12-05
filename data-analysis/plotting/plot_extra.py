@@ -17,12 +17,11 @@ from log_parser import T, X, Y, YAW, VX
 # Margen sobre las gráficas
 FLOOR_MARGIN = 0.7
 
-CELL_SIZE = 0.2                         # m, lado de cada bloque de obstáculo
-MIN_HITS = 2                            # Detecciones mínimas para dibujar un bloque
+CELL_SIZE = 0.2                         # Tamaño de la celda del suelo para dibujar los obstáculos
+MIN_HITS = 2                            # Número mínimo de detecciones para dibujar un bloque
 
 # Leyenda de color para el ángulo del obstáculo
-ANGLE_CMAP = LinearSegmentedColormap.from_list(
-    "angle", ["#69c36b", "#5b8fe8", "#e8706a"]).with_extremes(under="#b5b4b0", over="#b5b4b0")
+ANGLE_CMAP = LinearSegmentedColormap.from_list("angle", ["#69c36b", "#5b8fe8", "#e8706a"]).with_extremes(under="#b5b4b0", over="#b5b4b0")
 ANGLE_NORM = Normalize(-90, 90)
 
 
