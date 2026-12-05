@@ -1,0 +1,78 @@
+
+# Desc: Mundo mapa6, basado en everything.world.
+# CVS: $Id: everything.world,v 1.86 2007-03-26 19:54:36 gerkey Exp $
+
+# the size of a pixel in Stage's underlying raytrace model in meters
+resolution     0.02
+
+interval_sim 100  # milliseconds per update step
+interval_real 5 # real-time milliseconds per update step
+
+# defines Pioneer-like robots
+include "pioneer.inc"
+
+# defines 'map' object used for floorplans
+include "map.inc"
+
+# defines the laser model `sick_laser' configured like a Sick LMS-200
+include "sick.inc"
+
+size [20 20]
+
+gui_disable 1
+gui_interval 100
+gui_menu_interval 20
+
+window( 
+  size [ 755.000 684.000 ] 
+  center [-7.707 2.553] 
+  scale 0.009 
+)
+
+map( 
+  bitmap "bitmaps/mapa6.png" 
+  map_resolution 0.02
+  size [20 20] 
+  name "mapa6"
+)
+
+# extend the pioneer2dx definition from pioneer.inc
+#
+define trickedoutpioneer pioneer2dx
+(
+  sick_laser(  
+    pose [0.030 0.000 0.000 ]
+    fiducialfinder( range_max 8 range_max_id 5 ) 
+
+    ptz(
+      blobfinder( 
+        channel_count 6 
+        channels [ "red" "blue" "green" "cyan" "yellow" "magenta" ]  
+      )
+    )
+  )
+
+  fiducial_return 1
+  gripper_return 0
+
+  localization "gps"
+  localization_origin [ 0 0 0 ]
+
+  bumper( bcount 3  
+	  blength 0.2
+          bpose[0] [0 -0.165  90]
+          bpose[1] [0  0.165 -90] 
+          bpose[2] [-0.26  0 0] 
+
+	  blength[2] 0.1 # set the length of a single bumper
+        )
+)
+
+trickedoutpioneer
+(
+  name "robot1"
+  pose [-4 4 -722.333]
+
+  gripper( pose [0.200 0.000 0.000] color "gray" )
+  speech()
+)

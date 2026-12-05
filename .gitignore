@@ -1,0 +1,25 @@
+# Dependency directories
+node_modules/
+
+# Logs
+*.log
+logs/
+*.zip
+replica*
+*.md
+playerstage-docker/client/client
+# Build output
+dist/
+build/
+
+# Environment variables
+.env
+
+# IDE settings
+.vscode/
+.idea/
+
+# Python specific
+__pycache__/
+*.pyc
+.venv/

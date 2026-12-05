@@ -1,0 +1,19 @@
+services:
+  playerstage:
+    build: .
+    image: playerstage:12.04
+    platform: linux/amd64
+    container_name: playerstage    
+    cpus: "4"
+    init: true         # recoge los procesos terminados (si no, Player queda como zombie al pararlo)
+    environment:
+      - DISPLAY=:1
+    volumes:
+      - ./config:/practica/config
+      - ./logs:/practica/logs
+      - ./client:/practica/client
+      - ./worlds:/practica/worlds
+    ports:
+      - "5900:5900"
+    stdin_open: true
+    tty: true
