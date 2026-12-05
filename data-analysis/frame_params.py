@@ -9,9 +9,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-sys.path.append(str(Path(__file__).resolve().parents[1]))
 from metrics import compute_metrics
-from plot_metrics import ALGORITHMS, METRICS, NEAR_GOAL, load_goals
+from plotting.common import ALGORITHMS, METRICS, NEAR_GOAL, load_goals
 
 # Claves de agrupación de las pruebas (tabla resumen)
 SUMMARY_KEYS = ["mapa", "parametro", "fila", "valor", "sensor", "ruido"]
