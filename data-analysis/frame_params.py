@@ -3,6 +3,7 @@
 Uso: python frame_params.py <algoritmo> <logs> <parametros.csv> <objetivos.csv> <carpeta_salida>
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -24,8 +25,8 @@ VALID_IF_NOT_ARRIVED = ["final_goal_distance", "stops", "stall_collisions"]
 # Métricas no promediadas entre mapas (dependen de la geometría del mapa)
 PER_MAP = ["time", "path_length"]
 
-# Número de repeticiones por prueba
-ITERATIONS = 5
+# Fila del CSV (regex sobre el nombre)
+ROW = re.compile(r"_f(\d+)_\d+_")
 
 
 def main():
@@ -56,6 +57,9 @@ def describe_config(row):
     changed = {name.removesuffix("_0ms").removesuffix("_1ms"): value
                for name, value in row.items() if value != "-1" and name != "max_speed"}
     if changed:
+        # max_speed solo se nombra si cambia junto con otros parámetros
+        if row.get("max_speed", "-1") != "-1":
+            changed["max_speed"] = row["max_speed"]
         return "/".join(changed), "/".join(changed.values()).replace(".", ",")
 
     return "max_speed", "defecto" if row["max_speed"] == "-1" else row["max_speed"].replace(".", ",")
@@ -72,9 +76,9 @@ def collect_runs(algorithm, folder, configs, goals):
 
     runs = []
     for (map_name, sensor, noise), paths in groups.items():
-        for i, path in enumerate(paths):
+        for path in paths:
             # Obtener la configuración de la prueba
-            number = i // ITERATIONS + 1
+            number = int(ROW.search(path.name)[1])
             parameter, value = configs[number]
 
             # Calcular las métricas

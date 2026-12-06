@@ -5,7 +5,7 @@ import numpy as np
 T, X, Y, YAW, VX, VY, VYAW, STALL = range(8)
 
 # Campos de una línea del log
-TIME, INTERFACE, TYPE, SUBTYPE = 0, 3, 5, 6
+TIME, INTERFACE, INDEX, TYPE, SUBTYPE = 0, 3, 4, 5, 6
 PAYLOAD = 7                               # primer campo después de la cabecera
 DATA_MESSAGE = ["001", "001"]             # tipo y subtipo del mensaje
 SONAR_GEOMETRY = ["004", "001"]           # tipo y subtipo de la geometría del sonar
@@ -69,8 +69,8 @@ def parse_log(path):
             if log_line[TYPE:SUBTYPE + 1] != DATA_MESSAGE:
                 continue
 
-            # Añadir línea de pose
-            if name == "position2d" and len(log_line) == PAYLOAD + POSE_VALUES:
+            # Añadir línea de pose (solo position2d:0 - robot)
+            if name == "position2d" and int(log_line[INDEX]) == 0 and len(log_line) == PAYLOAD + POSE_VALUES:
                 pose.append([log_line[TIME]] + log_line[PAYLOAD:PAYLOAD + POSE_VALUES])
 
             # Añadir línea de medidas de sensor
@@ -81,3 +81,18 @@ def parse_log(path):
                     geometry[name] = angles, np.zeros((len(angles), 2))    # Láser en el centro del robot
 
     return np.array(pose, float), {n: np.array(rows) for n, rows in sensors.items()}, geometry
+
+
+def parse_obstacles(path):
+    # Trayectorias de obstáculos móviles
+    tracks = {}
+    with open(path) as log:
+        for line in log:
+            log_line = line.split()
+            # Líneas completas, de datos, con position2d:[idx > 0]
+            if (len(log_line) == PAYLOAD + POSE_VALUES and log_line[INTERFACE] == "position2d" and 
+                log_line[TYPE:SUBTYPE + 1] == DATA_MESSAGE and int(log_line[INDEX]) > 0):
+                # Añade [t, x, y] a la lista de posiciones del obstáculo
+                tracks.setdefault(int(log_line[INDEX]), []).append([float(log_line[TIME]), float(log_line[PAYLOAD + X - 1]), float(log_line[PAYLOAD + Y - 1])])
+
+    return {i: np.array(rows) for i, rows in tracks.items()}
