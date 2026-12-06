@@ -6,7 +6,7 @@
 resolution     0.02
 
 interval_sim 100  # milliseconds per update step
-interval_real 5 # real-time milliseconds per update step
+interval_real 2 # real-time milliseconds per update step
 
 # defines Pioneer-like robots
 include "pioneer.inc"

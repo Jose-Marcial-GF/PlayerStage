@@ -6,7 +6,7 @@
 resolution     0.02
 
 interval_sim 100  # milliseconds per update step
-interval_real 5 # real-time milliseconds per update step
+interval_real 2 # real-time milliseconds per update step
 
 # defines Pioneer-like robots
 include "pioneer.inc"
@@ -75,57 +75,4 @@ trickedoutpioneer
 
   gripper( pose [0.200 0.000 0.000] color "gray" )
   speech()
-)
-
-# Obstáculo dinámico 1: controlado por el programa ./dynamic_obstacle via position2d:2.
-# La pose [x y] indica el punto de inicio del trayecto. El destino se especifica al lanzar
-# ./dynamic_obstacle. El ángulo inicial se ignora, ya que el programa orienta automáticamente
-# el obstáculo durante el movimiento.
-pioneer2dx
-(
-  name "obstaculo1"
-  pose [-4 -8 0]
-  color "blue"
-  localization "gps"
-  localization_origin [ 0 0 0 ]
-)
-
-# Obstáculo dinámico 2: controlado por el programa ./dynamic_obstacle via position2d:3.
-pioneer2dx
-(
-  name "obstaculo2"
-  pose [-6 6 0]
-  color "green"
-  localization "gps"
-  localization_origin [ 0 0 0 ]
-)
-
-# Obstáculo dinámico 3: controlado por el programa ./dynamic_obstacle via position2d:4.
-pioneer2dx
-(
-  name "obstaculo3"
-  pose [7 7 0]
-  color "yellow"
-  localization "gps"
-  localization_origin [ 0 0 0 ]
-)
-
-# Obstáculo dinámico 4: controlado por el programa ./dynamic_obstacle via position2d:5.
-pioneer2dx
-(
-  name "obstaculo4"
-  pose [5 -5 0]
-  color "orange"
-  localization "gps"
-  localization_origin [ 0 0 0 ]
-)
-
-# Obstáculo dinámico 5: controlado por el programa ./dynamic_obstacle via position2d:6.
-pioneer2dx
-(
-  name "obstaculo5"
-  pose [0 0 0]
-  color "pink"
-  localization "gps"
-  localization_origin [ 0 0 0 ]
 )

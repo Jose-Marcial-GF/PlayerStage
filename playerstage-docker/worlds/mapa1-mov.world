@@ -1,0 +1,109 @@
+
+# Desc: Mundo mapa1-mov (mapa1 con obstáculos móviles), basado en everything.world.
+# CVS: $Id: everything.world,v 1.86 2007-03-26 19:54:36 gerkey Exp $
+
+# the size of a pixel in Stage's underlying raytrace model in meters
+resolution     0.02
+
+interval_sim 100  # milliseconds per update step
+interval_real 2 # real-time milliseconds per update step
+
+# defines Pioneer-like robots
+include "pioneer.inc"
+
+# defines 'map' object used for floorplans
+include "map.inc"
+
+# defines the laser model `sick_laser' configured like a Sick LMS-200
+include "sick.inc"
+
+size [20 20]
+
+gui_disable 1
+gui_interval 100
+gui_menu_interval 20
+
+window( 
+  size [ 755.000 684.000 ] 
+  center [-7.707 2.553] 
+  scale 0.009 
+)
+
+map( 
+  bitmap "bitmaps/mapa1.png" 
+  map_resolution 0.02
+  size [20 20] 
+  name "mapa1"
+)
+
+# extend the pioneer2dx definition from pioneer.inc
+#
+define trickedoutpioneer pioneer2dx
+(
+  sick_laser(  
+    pose [0.030 0.000 0.000 ]
+    fiducialfinder( range_max 8 range_max_id 5 ) 
+
+    ptz(
+      blobfinder( 
+        channel_count 6 
+        channels [ "red" "blue" "green" "cyan" "yellow" "magenta" ]  
+      )
+    )
+  )
+
+  fiducial_return 1
+  gripper_return 0
+
+  localization "gps"
+  localization_origin [ 0 0 0 ]
+
+  bumper( bcount 3  
+	  blength 0.2
+          bpose[0] [0 -0.165  90]
+          bpose[1] [0  0.165 -90] 
+          bpose[2] [-0.26  0 0] 
+
+	  blength[2] 0.1 # set the length of a single bumper
+        )
+)
+
+trickedoutpioneer
+(
+  name "robot1"
+  pose [-8 -8 45]
+
+  gripper( pose [0.200 0.000 0.000] color "gray" )
+  speech()
+)
+
+define obstaculo_movil position
+(
+  size [1.0 1.0]
+  # Polígono para registrar y calcular colisiones
+  polygons 1
+  polygon[0].points 4
+  polygon[0].point[0] [ 0.5  0.5 ]
+  polygon[0].point[1] [-0.5  0.5 ]
+  polygon[0].point[2] [-0.5 -0.5 ]
+  polygon[0].point[3] [ 0.5 -0.5 ]
+
+  drive "diff"
+  obstacle_return 1       # Sólido (genera choques)
+  laser_return 1          # Visible por el laser
+  ranger_return 1         # Visible por el sónar
+  fiducial_return 0
+
+  # posición exacta aun en el test de ruido
+  localization  "gps"
+  localization_origin [ 0 0 0 ]
+)
+
+# obstaculo1
+obstaculo_movil( name "obstaculo1" pose [-7.5 -4.5 0] color "blue" )
+
+# obstaculo2
+obstaculo_movil( name "obstaculo2" pose [0.0 -7.5 0] color "green" )
+
+# obstaculo3
+obstaculo_movil( name "obstaculo3" pose [6.5 4.7 0] color "orange" )

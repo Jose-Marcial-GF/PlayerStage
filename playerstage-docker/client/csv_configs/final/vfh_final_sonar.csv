@@ -1,0 +1,2 @@
+free_space_cutoff_0ms,free_space_cutoff_1ms,obs_cutoff_0ms,obs_cutoff_1ms,safety_dist_0ms,safety_dist_1ms,weight_desired_dir,weight_current_dir,sector_angle,max_speed
+2400000,2400000,2400000,2400000,-1,-1,-1,-1,-1,0.2

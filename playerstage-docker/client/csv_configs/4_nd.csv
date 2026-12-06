@@ -1,0 +1,5 @@
+avoid_dist,safety_dist,laser_buffer,sonar_buffer,max_speed
+-1,0.2,-1,1,0.6
+-1,0.2,-1,5,0.6
+-1,0.2,-1,10,0.6
+-1,0.2,-1,20,0.6
