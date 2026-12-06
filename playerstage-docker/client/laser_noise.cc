@@ -1,8 +1,6 @@
 /**
  * laser_noise: driver plugin de Player 2.1 que añade ruido uniforme de ±5 cm al láser.
  *
- *   stage ──laser:0──► [laser_noise] ──laser:1──► algoritmo / writelog
- *
  * Uso en el .cfg (antes de los drivers que usen laser:1):
  *   driver( name "laser_noise" plugin "/practica/client/liblaser_noise"
  *           requires ["laser:0"] provides ["laser:1"] )
@@ -15,7 +13,7 @@
 
 #include <libplayercore/playercore.h>
 
-const double NOISE = 0.05;       // ruido uniforme de ±5 cm
+const double NOISE = 0.05;       // ruido uniforme de +-5 cm
 
 class LaserNoise : public Driver
 {
@@ -31,19 +29,19 @@ class LaserNoise : public Driver
   private:
     virtual void Main();
 
-    player_devaddr_t in_addr;    // laser:0 (el que leo)
-    player_devaddr_t out_addr;   // laser:1 (el que ofrezco)
-    Device* in_dev;              // dispositivo laser:0 al que me suscribo
+    player_devaddr_t in_addr;    // laser:0 (lectura)
+    player_devaddr_t out_addr;   // laser:1 (publicación)
+    Device* in_dev;              // dispositivo laser:0 suscrito
 };
 
-////////////////////////////////////////////////////////////////////////////////
-// Constructor: lee del .cfg qué dispositivo requiere y cuál ofrece.
+
+// Constructor: lee del .cfg los dispositivos in y out
 LaserNoise::LaserNoise(ConfigFile* cf, int section)
-    : Driver(cf, section)                         // driver sin interfaz fija
+    : Driver(cf, section)
 {
   this->in_dev = NULL;
 
-  // Lo que ofrezco (laser:1): se registra como interfaz propia del driver
+  // Dispositivo publicado se registra como interfaz propia del driver
   if (cf->ReadDeviceAddr(&this->out_addr, section, "provides",
                          PLAYER_LASER_CODE, -1, NULL) != 0 ||
       this->AddInterface(this->out_addr) != 0)
@@ -52,7 +50,7 @@ LaserNoise::LaserNoise(ConfigFile* cf, int section)
     return;
   }
 
-  // Lo que requiero (laser:0): solo se guarda; me suscribo en Setup()
+  // Dispositivo in se guarda (suscripción en Setup())
   if (cf->ReadDeviceAddr(&this->in_addr, section, "requires",
                          PLAYER_LASER_CODE, -1, NULL) != 0)
   {
@@ -61,8 +59,8 @@ LaserNoise::LaserNoise(ConfigFile* cf, int section)
   }
 }
 
-////////////////////////////////////////////////////////////////////////////////
-// Setup: se ejecuta cuando alguien se suscribe a laser:1.
+
+// Setup: ejecución si alguien se suscribe a laser:1
 int LaserNoise::Setup()
 {
   if (!(this->in_dev = deviceTable->GetDevice(this->in_addr)))
@@ -80,7 +78,7 @@ int LaserNoise::Setup()
   return 0;
 }
 
-////////////////////////////////////////////////////////////////////////////////
+
 int LaserNoise::Shutdown()
 {
   this->StopThread();
@@ -88,13 +86,13 @@ int LaserNoise::Shutdown()
   return 0;
 }
 
-////////////////////////////////////////////////////////////////////////////////
+
 // Se llama con cada mensaje que llega a la cola del driver.
 int LaserNoise::ProcessMessage(QueuePointer & resp_queue,
                                player_msghdr * hdr,
                                void * data)
 {
-  // 1) Barrido nuevo del láser de entrada: añadir ruido y publicarlo en laser:1
+  // Información nueva del láser de entrada: añadir ruido y publicarlo en laser:1
   if (Message::MatchMessage(hdr, PLAYER_MSGTYPE_DATA,
                             PLAYER_LASER_DATA_SCAN, this->in_addr))
   {
@@ -117,7 +115,7 @@ int LaserNoise::ProcessMessage(QueuePointer & resp_queue,
     return 0;
   }
 
-  // 2) Petición de geometría
+  // Petición de geometría
   if (hdr->type == PLAYER_MSGTYPE_REQ &&
       Device::MatchDeviceAddress(hdr->addr, this->out_addr))
   {
@@ -136,20 +134,20 @@ int LaserNoise::ProcessMessage(QueuePointer & resp_queue,
   return -1;
 }
 
-////////////////////////////////////////////////////////////////////////////////
-// Hilo del driver: duerme hasta que llega un mensaje y lo procesa.
+
+// Driver duerme hasta que llega un mensaje y lo procesa
 void LaserNoise::Main()
 {
   for (;;)
   {
     pthread_testcancel();
-    this->Wait();             // sin usleep: no añade retraso a la simulación
+    this->Wait();
     this->ProcessMessages();
   }
 }
 
-////////////////////////////////////////////////////////////////////////////////
-// Registro del driver: Player llama a player_driver_init al cargar el .so
+
+// Player llama a player_driver_init al cargar el .so para registrar el driver
 Driver* LaserNoise_Init(ConfigFile* cf, int section)
 {
   return (Driver*) (new LaserNoise(cf, section));

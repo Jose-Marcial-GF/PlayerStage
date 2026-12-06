@@ -28,3 +28,5 @@ build/
 __pycache__/
 *.pyc
 .venv/
+
+n_nd_*
