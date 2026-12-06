@@ -101,14 +101,13 @@ int LaserNoise::ProcessMessage(QueuePointer & resp_queue,
   {
     player_sonar_data_t* in = (player_sonar_data_t*) data;
 
-    // En Player 2.1 "ranges" es un puntero: copiar la estructura copiaría el
-    // puntero y modificaría los datos originales (los que lee writelog de sonar:0).
-    // Por eso el array con ruido es propio.
     float* noisy_ranges = new float[in->ranges_count];
     for (uint32_t i = 0; i < in->ranges_count; i++)
     {
-      double r = in->ranges[i] + NOISE * (2.0 * drand48() - 1.0);
-      noisy_ranges[i] = (float) std::max(0.0, std::min(r, MAX_RANGE));
+      double r = in->ranges[i];
+      if (r < MAX_RANGE)
+        r = std::max(0.0, std::min(r + NOISE * (2.0 * drand48() - 1.0), MAX_RANGE));
+      noisy_ranges[i] = (float) r;
     }
 
     player_sonar_data_t out;
@@ -122,15 +121,14 @@ int LaserNoise::ProcessMessage(QueuePointer & resp_queue,
     return 0;
   }
 
-  // 2) Petición dirigida a sonar:1 (p. ej. la geometría que piden ND, VFH o
-  //    writelog): se reenvía a sonar:0 y se devuelve su respuesta.
+  // 2) Petición de geometría
   if (hdr->type == PLAYER_MSGTYPE_REQ &&
       Device::MatchDeviceAddress(hdr->addr, this->out_addr))
   {
     Message* reply = this->in_dev->Request(this->InQueue, hdr->type, hdr->subtype,
                                            data, 0, &hdr->timestamp);
     if (!reply)
-      return -1;              // Player responde NACK por nosotros
+      return -1;
 
     player_msghdr_t* rh = reply->GetHeader();
     this->Publish(this->out_addr, resp_queue, rh->type, rh->subtype,

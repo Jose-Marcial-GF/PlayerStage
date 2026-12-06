@@ -100,37 +100,31 @@ int LaserNoise::ProcessMessage(QueuePointer & resp_queue,
   {
     player_laser_data_t* in = (player_laser_data_t*) data;
 
-    // En Player 2.1 "ranges" es un puntero: copiar la estructura copiaría el
-    // puntero y modificaría los datos originales (los que lee writelog de laser:0).
-    // Por eso el array con ruido es propio.
     float* noisy_ranges = new float[in->ranges_count];
     for (uint32_t i = 0; i < in->ranges_count; i++)
     {
-      double r = in->ranges[i] + NOISE * (2.0 * drand48() - 1.0);
-      noisy_ranges[i] = (float) std::max(0.0, std::min(r, (double) in->max_range));
+      double r = in->ranges[i];
+      if (r < in->max_range)
+        r = std::max(0.0, std::min(r + NOISE * (2.0 * drand48() - 1.0), (double) in->max_range));
+      noisy_ranges[i] = (float) r;
     }
 
-    // Copia de todos los campos (ángulos, resolución, alcance, intensidades, id)
-    // y solo se sustituyen las distancias por las que tienen ruido.
     player_laser_data_t out = *in;
     out.ranges = noisy_ranges;
-
-    // Mismo instante que la lectura original (tiempo de simulación)
     this->Publish(this->out_addr, PLAYER_MSGTYPE_DATA, PLAYER_LASER_DATA_SCAN,
                   &out, 0, &hdr->timestamp);
-    delete [] noisy_ranges;   // Publish hace su propia copia
+    delete [] noisy_ranges;
     return 0;
   }
 
-  // 2) Petición dirigida a laser:1 (p. ej. la geometría que piden ND, VFH o
-  //    writelog): se reenvía a laser:0 y se devuelve su respuesta.
+  // 2) Petición de geometría
   if (hdr->type == PLAYER_MSGTYPE_REQ &&
       Device::MatchDeviceAddress(hdr->addr, this->out_addr))
   {
     Message* reply = this->in_dev->Request(this->InQueue, hdr->type, hdr->subtype,
                                            data, 0, &hdr->timestamp);
     if (!reply)
-      return -1;              // Player responde NACK por nosotros
+      return -1;
 
     player_msghdr_t* rh = reply->GetHeader();
     this->Publish(this->out_addr, resp_queue, rh->type, rh->subtype,

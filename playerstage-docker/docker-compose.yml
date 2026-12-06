@@ -9,7 +9,6 @@ services:
     environment:
       - DISPLAY=:1
     volumes:
-      - ./config:/practica/config
       - ./logs:/practica/logs
       - ./client:/practica/client
       - ./worlds:/practica/worlds

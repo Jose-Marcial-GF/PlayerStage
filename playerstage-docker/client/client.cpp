@@ -29,10 +29,10 @@ int main(int argc, char *argv[])
 
     const double STILL_TIME = 6;
     const double NO_IMPROVE_TIME = 120;
-    const double SAME_POSE = 0.01;
 
     PlayerClient    robot("localhost", 6665);
     Position2dProxy position2d(&robot, 1);
+    SimulationProxy simulation(&robot, 0);   // pose real del robot en Stage (con ruido, position2d da la odométrica)
 
     robot.Read();
     position2d.GoTo(destination);
@@ -42,25 +42,42 @@ int main(int argc, char *argv[])
     double min_distance = hypot(x_min - destination.px, y_min - destination.py);
     double t_min = t_start;
 
+    double x_ref = x_min, y_ref = y_min, yaw_ref = position2d.GetYaw();
+    double t_ref = t_start;
+
+    const double MIN_IMPROVE_M = 0.05;
+    double sig_distance = min_distance, t_sig = t_start;
+
     const char* reason;
     double current_time, current_distance;
 
     for (;;) {
         robot.Read();
-        double x = position2d.GetXPos(), y = position2d.GetYPos();
+        double x = position2d.GetXPos(), y = position2d.GetYPos(), yaw = position2d.GetYaw();
         current_distance = hypot(x - destination.px, y - destination.py);
         current_time = position2d.GetDataTime();
-        if (current_distance < min_distance) { min_distance = current_distance; t_min = current_time; x_min = x; y_min = y; continue;}   // nueva mejor marca
 
-        bool same_pose = hypot(x - x_min, y - y_min) < SAME_POSE;
-        if (same_pose && current_time - t_min > STILL_TIME) { reason = "STOP";     break; }
-        if (current_time - t_min > NO_IMPROVE_TIME)         { reason = "TIME_OUT"; break; }
+        if (x != x_ref || y != y_ref || yaw != yaw_ref) {
+            x_ref = x; y_ref = y; yaw_ref = yaw; t_ref = current_time;
+        }
+
+        if (current_distance <= sig_distance - MIN_IMPROVE_M) { sig_distance = current_distance; t_sig = current_time; }
+        if (current_distance < min_distance) { min_distance = current_distance; t_min = current_time; x_min = x; y_min = y; continue;}
+
+        if (current_time - t_ref > STILL_TIME)       { reason = "STOP";     break; }
+        if (current_time - t_sig > NO_IMPROVE_TIME)  { reason = "TIME_OUT"; break; }
     }
     position2d.SetSpeed(0, 0);
 
-    std::printf("RESULT %s %f %f %f %f %f\n",
+    // Pose real al terminar y su distancia al objetivo (sin ruido coincide con la de position2d)
+    double real_x, real_y, real_yaw;
+    simulation.GetPose2d((char*) "robot1", real_x, real_y, real_yaw);
+    double real_distance = hypot(real_x - destination.px, real_y - destination.py);
+
+    std::printf("RESULT %s %f %f %f %f %f %f %f %f %f\n",
             reason, t_min, min_distance,
-            t_min - t_start, current_time - t_start, current_distance);
+            t_min - t_start, current_time - t_start, current_distance,
+            real_x, real_y, real_yaw, real_distance);
 
     return 0;
 }
