@@ -21,6 +21,15 @@ SENSORS = {
 LASER_MIN_ANGLE, LASER_RESOLUTION, LASER_MAX_RANGE = PAYLOAD + 1, PAYLOAD + 3, PAYLOAD + 4
 SONAR_MAX_RANGE = 5.0
 
+# Resultado del cliente al final del log: "## RESULT motivo t_min d_min ... real_x real_y real_yaw real_d" (ruido)
+RESULT_TAG = "## RESULT"
+REASON, T_MIN, T_MIN_REL, DURATION = 1, 2, 4, 5
+REAL_X, REAL_Y, REAL_DISTANCE = 7, 8, 10
+RESULT_TAIL = 4096
+
+# Tiempo que espera el cliente (client.cpp) antes de terminar: STILL_TIME y NO_IMPROVE_TIME
+WAIT_BEFORE_END = {"STOP": 6.0, "TIME_OUT": 120.0}
+
 
 def parse_sensor(log_line, name):
     # Punteros a los datos según el tipo de sensor
@@ -96,3 +105,25 @@ def parse_obstacles(path):
                 tracks.setdefault(int(log_line[INDEX]), []).append([float(log_line[TIME]), float(log_line[PAYLOAD + X - 1]), float(log_line[PAYLOAD + Y - 1])])
 
     return {i: np.array(rows) for i, rows in tracks.items()}
+
+
+def parse_result(path):
+    # Parsea el motivo de fin (##RESULT en el log)
+    with open(path, "rb") as log:
+        log.seek(0, 2)
+        log.seek(max(0, log.tell() - RESULT_TAIL))
+        tail = log.read().decode(errors="ignore")
+
+    for line in reversed(tail.splitlines()):
+        if line.startswith(RESULT_TAG):
+            fields = line[len("## "):].split()
+            reason = fields[REASON]
+            start = float(fields[T_MIN]) - float(fields[T_MIN_REL])
+            end = start + float(fields[DURATION])
+            # El cliente espera 6 s (STOP) o 120 s (TIME_OUT) antes de dar la prueba por terminada
+            result = {"reason": reason, "end_time": end - WAIT_BEFORE_END.get(reason, 0.0)}
+            if len(fields) > REAL_DISTANCE:
+                result.update(real_end=np.array([fields[REAL_X], fields[REAL_Y]], float),
+                              real_distance=float(fields[REAL_DISTANCE]))
+            return result
+    return None

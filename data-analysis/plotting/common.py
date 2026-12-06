@@ -3,11 +3,12 @@ from pathlib import Path
 import numpy as np
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
-from log_parser import parse_log, T
+from log_parser import parse_log, parse_result, T
 from metrics import trim_run
 
 # Sensores y algoritmos declarados
 SENSORS = {"laser": "Láser", "sonar": "Sonar"}
+PLOT_SENSORS = ("laser",)              # Sensores de las gráficas de la comparativa
 ALGORITHMS = ("vfh", "nd")
 MAX_LOGS = 2
 
@@ -34,11 +35,12 @@ def load_goals(path):
     return {Path(name).stem: tuple(json.loads(goal)[:2]) for name, goal in lines}
 
 
-def find_logs(folder):
-    # Encuentra los logs de forma recursiva sobre la carpeta indicada
+def find_logs(folder, sensors=PLOT_SENSORS):
+    # Encuentra los logs de los sensores indicados
     for path in sorted(folder.glob("*/*.log")):
         map_name, algorithm, sensor = path.stem.split("_")[:3]
-        yield path, {"mapa": map_name, "algoritmo": algorithm, "sensor": sensor}
+        if sensor in sensors:
+            yield path, {"mapa": map_name, "algoritmo": algorithm, "sensor": sensor}
 
 
 def load_logs(paths, loader, usage):
@@ -51,9 +53,17 @@ def load_logs(paths, loader, usage):
 def load_run(path):
     # Recortar trayectoria a tramo en movimiento
     pose, sensors, geometry = parse_log(path)
+
+    # Cortar donde el algoritmo ya ha terminado (sin los 6 s de STOP o los 120 s de TIME_OUT)
+    result = parse_result(path)
+    if result:
+        pose = pose[pose[:, T] <= result["end_time"]]
     run = trim_run(pose)
     if run is None:
-        sys.exit(f"El robot no se mueve en {path}")
+        if not result or not len(pose):
+            sys.exit(f"El robot no se mueve en {path}")
+        print(f"El robot no avanza nada antes del final ({result['reason']}) en {Path(path).name}")
+        run = pose[-1:]
 
     # Datos del sensor
     sensor = choose_sensor(sensors, path)

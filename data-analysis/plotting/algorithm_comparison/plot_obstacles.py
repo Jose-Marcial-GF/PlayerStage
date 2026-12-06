@@ -15,9 +15,9 @@ from matplotlib.patches import Rectangle
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from common import ALGORITHMS, COLORS, SENSORS, find_logs, load_goals
-from log_parser import parse_log, parse_obstacles, X, Y
+from log_parser import parse_obstacles
 from plot_decision import save
-from plot_trajectories import load_map
+from plot_trajectories import draw_runs, load_map, load_trajectory
 
 SIDE = 1.0                                                      # Tamaño del obstáculo móvil
 OBSTACLE_COLORS = ["#1f4fbf", "#2e9e44", "#e08a00"]
@@ -39,8 +39,8 @@ def load_runs(folder, name):
     # Trayectorias del robot y posiciones de cada obstáculo
     panels, tracks = {}, {}
     for path, info in find_logs(folder):
-        if info["mapa"] == name:
-            panels.setdefault((info["sensor"], info["algoritmo"]), []).append(parse_log(path)[0][:, [X, Y]])
+        if info["mapa"] == name and (run := load_trajectory(path)):
+            panels.setdefault((info["sensor"], info["algoritmo"]), []).append(run)
             for index, track in parse_obstacles(path).items():
                 tracks.setdefault(index, []).append(track[:, 1:])
     if not panels:
@@ -65,14 +65,7 @@ def plot_obstacles(name, panels, routes, goal, path):
         color = COLORS[ALGORITHMS.index(algorithm)]
         ax.imshow(image, cmap="gray_r", extent=extent, interpolation="nearest")
         draw_routes(ax, routes)
-        for points in runs:
-            ax.plot(*points.T, color=color, alpha=0.25, linewidth=0.8, zorder=3)
-
-        # Marca punto inicial, final y objetivo
-        starts, ends = (np.array([points[i] for points in runs]) for i in (0, -1))
-        ax.scatter(*starts.T, s=60, facecolors="none", edgecolors="green", label="Inicio", zorder=4)
-        ax.scatter(*ends.T, s=20, color=color, label="Final", zorder=4)
-        ax.scatter(*goal, marker="*", s=170, color="#c62828", label="Objetivo", zorder=5)
+        draw_runs(ax, runs, goal, color, zorder=3)
         ax.set(title=f"{algorithm.upper()} · {SENSORS[sensor]}: {len(runs)} pruebas",
                xlabel="x (m)", ylabel="y (m)")
 

@@ -1,7 +1,7 @@
 import sys
 import numpy as np
 
-from log_parser import parse_log, T, X, Y, VX, VYAW, STALL
+from log_parser import parse_log, parse_result, T, X, Y, VX, VYAW, STALL
 
 # Mínima velocidad lineal y angular comandables
 MIN_V, MIN_W = 0.01, 0.01
@@ -29,7 +29,7 @@ def compute_metrics(path, goal):
         return None
 
     # Métricas de la trayectoria
-    return {**goal_metrics(pose, goal),
+    return {**goal_metrics(pose, goal, parse_result(path)),
             **travel_metrics(run),
             **smoothness_metrics(run),
             **turn_metrics(run),
@@ -37,9 +37,11 @@ def compute_metrics(path, goal):
             **obstacle_metrics(sensors, run)}
 
 
-def goal_metrics(pose, goal):
+def goal_metrics(pose, goal, result):
     # Distancia entre la posición final y el objetivo
-    return {"final_goal_distance": float(np.linalg.norm(pose[-1, [X, Y]] - goal))}
+    odometry = float(np.linalg.norm(pose[-1, [X, Y]] - goal))
+    return {"final_goal_distance": (result or {}).get("real_distance", odometry),
+            "odometry_goal_distance": odometry}
 
 
 def travel_metrics(run):
